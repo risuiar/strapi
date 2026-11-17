@@ -24,7 +24,7 @@
       }
     },
     "description": {
-      "type": "text",
+      "type": "blocks",
       "pluginOptions": {
         "i18n": {
           "localized": true
@@ -32,7 +32,7 @@
       }
     },
     "Content1": {
-      "type": "text",
+      "type": "blocks",
       "pluginOptions": {
         "i18n": {
           "localized": true
@@ -55,7 +55,7 @@
       ]
     },
     "Content2": {
-      "type": "text",
+      "type": "blocks",
       "pluginOptions": {
         "i18n": {
           "localized": true
@@ -79,6 +79,7 @@
     },
     "customDate": {
       "type": "date",
+      "required": true,
       "pluginOptions": {
         "i18n": {
           "localized": true
