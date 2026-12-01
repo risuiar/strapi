@@ -37,16 +37,20 @@ RUN yarn config set network-timeout 600000 -g \
   && yarn cache clean
 
 # The prebuilt esbuild binaries embed older versions of the Go standard library.
-COPY --from=go-toolchain /usr/local/go /usr/local/go
-RUN find node_modules -type f -path '*/@esbuild/linux-*/bin/esbuild' -exec sh -ec '\
+# Mount Go and its CA bundle only for this build step.
+RUN --mount=type=bind,from=go-toolchain,source=/usr/local/go,target=/usr/local/go \
+    --mount=type=bind,from=go-toolchain,source=/etc/ssl/certs/ca-certificates.crt,target=/tmp/go-ca-certificates.crt \
+    find node_modules -type f -path '*/@esbuild/linux-*/bin/esbuild' -exec sh -ec '\
+  export SSL_CERT_FILE=/tmp/go-ca-certificates.crt GOTOOLCHAIN=local CGO_ENABLED=0; \
+  export GOBIN=/tmp/patched-esbuild GOCACHE=/tmp/go-build-cache GOMODCACHE=/tmp/go-mod-cache; \
   for binary in "$@"; do \
     version=$(node -p "require(\"./\" + process.argv[1]).version" "$(dirname "$binary")/../package.json"); \
-    GOTOOLCHAIN=local CGO_ENABLED=0 GOBIN=/tmp/patched-esbuild \
-      /usr/local/go/bin/go install -ldflags="-s -w" "github.com/evanw/esbuild/cmd/esbuild@v$version"; \
-    cp /tmp/patched-esbuild/esbuild "$binary"; \
+    /usr/local/go/bin/go install -ldflags="-s -w" "github.com/evanw/esbuild/cmd/esbuild@v$version"; \
+    cp "$GOBIN/esbuild" "$binary"; \
     test "$("$binary" --version)" = "$version"; \
     /usr/local/go/bin/go version "$binary"; \
-  done' sh {} +
+  done' sh {} + \
+  && rm -rf /tmp/patched-esbuild /tmp/go-build-cache /tmp/go-mod-cache
 
 
 FROM debian:bookworm-slim AS runtime
