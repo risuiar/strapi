@@ -1,4 +1,7 @@
-FROM node:22-bookworm-slim AS build
+FROM node:22.23.5-bookworm-slim AS node-base
+FROM golang:1.26.11-bookworm AS go-toolchain
+
+FROM node-base AS build
 
 WORKDIR /app
 
@@ -24,7 +27,7 @@ ENV STRAPI_ADMIN_BACKEND_URL=${STRAPI_ADMIN_BACKEND_URL}
 RUN yarn build
 
 
-FROM node:22-bookworm-slim AS production-dependencies
+FROM node-base AS production-dependencies
 
 WORKDIR /app
 
@@ -33,20 +36,36 @@ RUN yarn config set network-timeout 600000 -g \
   && yarn install --frozen-lockfile --production=true \
   && yarn cache clean
 
+# The prebuilt esbuild binaries embed older versions of the Go standard library.
+COPY --from=go-toolchain /usr/local/go /usr/local/go
+RUN find node_modules -type f -path '*/@esbuild/linux-*/bin/esbuild' -exec sh -ec '\
+  for binary in "$@"; do \
+    version=$(node -p "require(\"./\" + process.argv[1]).version" "$(dirname "$binary")/../package.json"); \
+    GOTOOLCHAIN=local CGO_ENABLED=0 GOBIN=/tmp/patched-esbuild \
+      /usr/local/go/bin/go install -ldflags="-s -w" "github.com/evanw/esbuild/cmd/esbuild@v$version"; \
+    cp /tmp/patched-esbuild/esbuild "$binary"; \
+    test "$("$binary" --version)" = "$version"; \
+    /usr/local/go/bin/go version "$binary"; \
+  done' sh {} +
 
-FROM node:22-bookworm-slim AS runtime
+
+FROM debian:bookworm-slim AS runtime
 
 WORKDIR /app
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends libvips42 \
+  && apt-get upgrade -y \
+  && apt-get install -y --no-install-recommends ca-certificates libatomic1 libstdc++6 libvips42 tini \
   && rm -rf /var/lib/apt/lists/* \
+  && groupadd --gid 1000 node \
+  && useradd --uid 1000 --gid node --create-home node \
   && mkdir -p /app/.tmp \
   && chown node:node /app/.tmp
 
 ENV NODE_ENV=production
 ENV PATH=/app/node_modules/.bin:$PATH
 
+COPY --from=node-base /usr/local/bin/node /usr/local/bin/node
 COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json yarn.lock ./
 COPY --from=build --chown=node:node /app/build ./build
@@ -59,4 +78,4 @@ COPY --chown=node:node favicon.png ./
 USER node
 
 EXPOSE 1337
-CMD ["yarn", "start"]
+CMD ["tini", "--", "node", "node_modules/@strapi/strapi/bin/strapi.js", "start"]

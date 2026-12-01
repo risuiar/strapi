@@ -16,7 +16,7 @@ El proyecto **no se ejecuta localmente** de forma habitual para producción. El 
 - **Infraestructura:** VPS gestionado por **Coolify**.
 - **Método de Despliegue:** Basado en `Dockerfile`.
 - **Contenerización:** Docker (Node 22).
-- **Proceso de Build:** El `Dockerfile` instala las dependencias (`yarn install`), compila el admin panel (`yarn build`) y arranca el servidor (`yarn start`).
+- **Proceso de Build:** El `Dockerfile` instala las dependencias con Yarn y compila el panel de administración. La imagen final ejecuta Strapi directamente con Node.
 
 > [!IMPORTANT]
 > Cualquier cambio en la configuración debe ser compatible con el `Dockerfile` y el entorno de **Coolify**.
